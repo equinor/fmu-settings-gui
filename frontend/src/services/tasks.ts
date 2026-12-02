@@ -32,6 +32,7 @@ export type Task = {
   label: string;
   done: boolean;
   to: FileRouteTypes["to"];
+  required: boolean;
 };
 
 export function useTaskList(): Task[] {
@@ -67,32 +68,34 @@ export function useTaskList(): Task[] {
     {
       id: "model",
       label: "Set model information and access control",
-      done: !!(config.model?.name && config.access?.asset.name),
+      done: !!(
+        config.model?.name &&
+        config.access?.asset.name &&
+        config.access.classification
+      ),
       to: "/project",
+      required: true,
     },
     {
       id: "masterdata",
       label: "Set masterdata",
       done: !!config.masterdata?.smda,
       to: "/project/masterdata",
+      required: true,
     },
     {
       id: "rms",
       label: "Set RMS project",
       done: !!config.rms?.path,
       to: "/project/rms",
+      required: false,
     },
     {
       id: "rms-stratigraphy",
       label: "Set RMS stratigraphy",
       done: zones.length > 0 || horizons.length > 0,
       to: "/project/rms/stratigraphy",
-    },
-    {
-      id: "rms-wellbores",
-      label: "Set RMS wellbores",
-      done: rmsWellbores.length > 0,
-      to: "/project/rms/wellbores",
+      required: false,
     },
     {
       id: "mappings-stratigraphy",
@@ -103,6 +106,14 @@ export function useTaskList(): Task[] {
           completedRmsStratigraphyNames.has(item.name),
         ),
       to: "/project/mappings/stratigraphy",
+      required: false,
+    },
+    {
+      id: "rms-wellbores",
+      label: "Set RMS wellbores",
+      done: rmsWellbores.length > 0,
+      to: "/project/rms/wellbores",
+      required: false,
     },
     {
       id: "mappings-wellbores",
@@ -113,12 +124,7 @@ export function useTaskList(): Task[] {
           completedRmsWellboreNames.has(name),
         ),
       to: "/project/mappings/wellbores",
+      required: false,
     },
   ];
-}
-
-export function useTaskPendingCount(): number {
-  const tasks = useTaskList();
-
-  return tasks.filter((t) => !t.done).length;
 }
