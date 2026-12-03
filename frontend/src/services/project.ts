@@ -1,5 +1,6 @@
 import {
   queryOptions,
+  useMutation,
   useQuery,
   useQueryClient,
   useSuspenseQuery,
@@ -17,6 +18,8 @@ import {
 import {
   projectGetLockStatusQueryKey,
   projectGetProjectQueryKey,
+  projectPostLockAcquireMutation,
+  projectPostLockReleaseMutation,
   sessionGetSessionOptions,
 } from "#client/@tanstack/react-query.gen";
 import type { LockStatus, ProjectGetMappingsData } from "#client/types.gen";
@@ -122,7 +125,7 @@ export function useProject(options?: Options<ProjectGetProjectData>) {
 
           if (currentIsReadOnly && !previousIsReadOnly) {
             toast.info(
-              "Project is now read-only. It can be opened for editing from the project overview page",
+              'Project is now read-only. To edit it again, click "Read-only" in the top bar',
             );
           }
 
@@ -151,4 +154,67 @@ export function useProject(options?: Options<ProjectGetProjectData>) {
     lockStatus,
     rmsExpiresAt,
   } as GetProject;
+}
+
+export function useAcquireProjectLock() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    ...projectPostLockAcquireMutation(),
+    onSuccess: async () => {
+      const lockStatusQueryKey = projectGetLockStatusQueryKey();
+      await Promise.all([
+        queryClient.invalidateQueries(
+          { queryKey: lockStatusQueryKey },
+          { throwOnError: true },
+        ),
+        queryClient.invalidateQueries({
+          queryKey: projectGetProjectQueryKey(),
+        }),
+      ]);
+
+      // The API responds with success even when the lock is not acquired, so
+      // check the refreshed status and fail the mutation if it did not change
+      const lockStatus =
+        queryClient.getQueryData<LockStatus>(lockStatusQueryKey);
+      if (!lockStatus?.is_lock_acquired) {
+        throw new Error(
+          "Project remains read-only. " +
+            (lockStatus?.last_lock_acquire_error ?? ""),
+        );
+      }
+    },
+    meta: {
+      errorPrefix: "Error enabling editing",
+    },
+  });
+}
+
+export function useReleaseProjectLock() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    ...projectPostLockReleaseMutation(),
+    onSuccess: async () => {
+      const lockStatusQueryKey = projectGetLockStatusQueryKey();
+      await queryClient.invalidateQueries(
+        { queryKey: lockStatusQueryKey },
+        { throwOnError: true },
+      );
+
+      // The API responds with success even when the release fails, so check
+      // the refreshed status and fail the mutation if it did not change
+      const lockStatus =
+        queryClient.getQueryData<LockStatus>(lockStatusQueryKey);
+      if (lockStatus?.is_lock_acquired) {
+        throw new Error(
+          "Project remains editable. " +
+            (lockStatus.last_lock_release_error ?? ""),
+        );
+      }
+    },
+    meta: {
+      errorPrefix: "Error setting project to read-only",
+    },
+  });
 }

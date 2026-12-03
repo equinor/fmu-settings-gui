@@ -3,7 +3,6 @@ import {
   Dialog,
   Icon,
   Popover,
-  Tooltip,
   TopBar,
   Typography,
 } from "@equinor/eds-core-react";
@@ -20,8 +19,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import fmuLogo from "#assets/fmu-logo.svg";
-import type { LockInfo } from "#client/types.gen";
-import { LockIcon } from "#components/LockStatus";
+import { LockStatusControl } from "#components/LockStatus";
 import { useProject } from "#services/project";
 import { useTaskList } from "#services/tasks";
 import { GenericDialog, PageText } from "#styles/common";
@@ -48,31 +46,6 @@ import {
   TasksProgressLabel,
 } from "./home/TaskList.style";
 
-function LockStatusIcon({
-  isReadOnly,
-  lockInfo,
-}: {
-  isReadOnly: boolean;
-  lockInfo: LockInfo | null | undefined;
-}) {
-  return (
-    <Tooltip
-      title={
-        isReadOnly
-          ? "Project is read-only" +
-            (lockInfo
-              ? ` and locked by ${lockInfo.user}@${lockInfo.hostname}`
-              : "")
-          : "Project is editable"
-      }
-    >
-      <span>
-        <LockIcon isReadOnly={isReadOnly} />
-      </span>
-    </Tooltip>
-  );
-}
-
 function ProjectInfoItem({
   label,
   value,
@@ -92,16 +65,12 @@ function ProjectInfoItem({
 
 function ProjectInfo() {
   const project = useProject();
-  const lockStatus = project.lockStatus;
 
   return (
     <ProjectInfoContainer>
       {project.status && project.data ? (
         <>
-          <LockStatusIcon
-            isReadOnly={!(lockStatus?.is_lock_acquired ?? false)}
-            lockInfo={lockStatus?.lock_info}
-          />
+          <LockStatusControl lockStatus={project.lockStatus} />
           <ProjectInfoItem
             label="Asset"
             value={project.data.config.access?.asset.name}
