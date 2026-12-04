@@ -1,58 +1,37 @@
-import { Button, Icon, Popover, Table } from "@equinor/eds-core-react";
+import {
+  Button,
+  Icon,
+  Popover,
+  type PopoverProps,
+  Table,
+  Tooltip,
+} from "@equinor/eds-core-react";
 import { lock, lock_open } from "@equinor/eds-icons";
 import { tokens } from "@equinor/eds-tokens";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { toast } from "react-toastify";
 
-import {
-  projectGetLockStatusQueryKey,
-  projectGetProjectQueryKey,
-  projectPostLockAcquireMutation,
-} from "#client/@tanstack/react-query.gen";
 import type { LockInfo, LockStatus } from "#client/types.gen";
-import { Banner } from "#styles/common";
-import { displayTimestamp } from "#utils/datetime";
+import { GeneralButton } from "#components/form/button";
+import {
+  useAcquireProjectLock,
+  useReleaseProjectLock,
+} from "#services/project";
+import { Banner, PageText } from "#styles/common";
+import { displayDateTime, displayTimeUntil, useNow } from "#utils/datetime";
+import { LockPopoverActions, LockStatusButton } from "./LockStatus.style";
 
-function EnableEditingButton({
-  lockStatus,
-}: {
-  lockStatus?: LockStatus | undefined;
-}) {
-  const queryClient = useQueryClient();
-  const { mutate } = useMutation({
-    ...projectPostLockAcquireMutation(),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: projectGetLockStatusQueryKey(),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: projectGetProjectQueryKey(),
-      });
-    },
-  });
+function EnableEditingButton() {
+  const { mutate, isPending } = useAcquireProjectLock();
 
   return (
-    <Button
+    <GeneralButton
+      label="Enable editing"
+      isPending={isPending}
+      disabled={isPending}
       onClick={() => {
-        mutate(
-          {},
-          {
-            onSuccess: (data) => {
-              if (data.message !== "Project lock acquired.") {
-                toast.error(
-                  "An error occured and project remains read-only. " +
-                    (lockStatus?.last_lock_acquire_error ?? ""),
-                  { autoClose: false },
-                );
-              }
-            },
-          },
-        );
+        mutate({});
       }}
-    >
-      Enable editing
-    </Button>
+    />
   );
 }
 
@@ -79,23 +58,51 @@ function LockInformation({ lock_info }: { lock_info: LockInfo }) {
         Show lock information
       </Button>
 
-      <Popover
+      <LockInfoPopover
         anchorEl={anchorEl}
         open={isOpen}
         onClose={closePopover}
         placement="top"
-      >
-        <Popover.Header>Lock information</Popover.Header>
-
-        <Popover.Content>
-          <LockInfoTable lock_info={lock_info} />
-        </Popover.Content>
-      </Popover>
+        lockInfo={lock_info}
+      />
     </>
   );
 }
 
+function LockInfoPopover({
+  anchorEl,
+  open,
+  onClose,
+  placement,
+  lockInfo,
+}: {
+  anchorEl: HTMLElement | null;
+  open: boolean;
+  onClose: () => void;
+  placement: NonNullable<PopoverProps["placement"]>;
+  lockInfo: LockInfo;
+}) {
+  return (
+    <Popover
+      anchorEl={anchorEl}
+      open={open}
+      onClose={onClose}
+      placement={placement}
+      trapFocus
+    >
+      <Popover.Header>
+        <Popover.Title>Lock information</Popover.Title>
+      </Popover.Header>
+      <Popover.Content>
+        <LockInfoTable lock_info={lockInfo} />
+      </Popover.Content>
+    </Popover>
+  );
+}
+
 function LockInfoTable({ lock_info }: { lock_info: LockInfo }) {
+  const now = useNow();
+
   return (
     <Table>
       <Table.Body>
@@ -109,11 +116,13 @@ function LockInfoTable({ lock_info }: { lock_info: LockInfo }) {
         </Table.Row>
         <Table.Row>
           <Table.Cell>Locked since</Table.Cell>
-          <Table.Cell>{displayTimestamp(lock_info.acquired_at)}</Table.Cell>
+          <Table.Cell>
+            {displayDateTime(new Date(lock_info.acquired_at * 1000))}
+          </Table.Cell>
         </Table.Row>
         <Table.Row>
-          <Table.Cell>Expires at</Table.Cell>
-          <Table.Cell>{displayTimestamp(lock_info.expires_at)}</Table.Cell>
+          <Table.Cell>Expires</Table.Cell>
+          <Table.Cell>{displayTimeUntil(lock_info.expires_at, now)}</Table.Cell>
         </Table.Row>
       </Table.Body>
     </Table>
@@ -156,10 +165,143 @@ export function LockStatusBanner({
           {lockStatus?.lock_info ? (
             <LockInformation lock_info={lockStatus.lock_info} />
           ) : (
-            <EnableEditingButton lockStatus={lockStatus} />
+            <EnableEditingButton />
           )}
         </Banner.Actions>
       )}
     </Banner>
+  );
+}
+
+function getLockStatusTooltip(
+  isReadOnly: boolean,
+  lockInfo: LockInfo | null | undefined,
+  now: number,
+) {
+  if (!isReadOnly) {
+    return lockInfo
+      ? `Editable. Lock expires ${displayTimeUntil(lockInfo.expires_at, now)}.`
+      : "Editable.";
+  }
+
+  return lockInfo
+    ? `Read-only. Locked by ${lockInfo.user}. Click for details.`
+    : "Read-only. Click to enable editing.";
+}
+
+type PopoverKind = "lockDetails" | "confirmRelease";
+
+export function LockStatusControl({
+  lockStatus,
+}: {
+  lockStatus?: LockStatus | undefined;
+}) {
+  const [openPopover, setOpenPopover] = useState<PopoverKind | null>(null);
+  const [anchorEl, setAnchorEl] = useState<HTMLButtonElement | null>(null);
+  const now = useNow();
+  const acquireMutation = useAcquireProjectLock();
+  const releaseMutation = useReleaseProjectLock();
+
+  const isReadOnly = !(lockStatus?.is_lock_acquired ?? false);
+  const lockInfo = lockStatus?.lock_info;
+  const isLockedByOther = isReadOnly && !!lockInfo;
+  const isPending = acquireMutation.isPending || releaseMutation.isPending;
+  const popoverKind: PopoverKind | null = isLockedByOther
+    ? "lockDetails"
+    : isReadOnly
+      ? null
+      : "confirmRelease";
+
+  // Close the popover when the lock state changes, so it does not reopen by
+  // itself if the same state comes back later
+  if (openPopover !== null && openPopover !== popoverKind) {
+    setOpenPopover(null);
+  }
+  const isPopoverOpen = openPopover !== null;
+
+  const closePopover = () => {
+    setOpenPopover(null);
+  };
+
+  const handleClick = () => {
+    if (isPending) {
+      return;
+    }
+
+    if (popoverKind === null) {
+      acquireMutation.mutate({});
+    } else {
+      setOpenPopover(isPopoverOpen ? null : popoverKind);
+    }
+  };
+
+  return (
+    <>
+      <Tooltip
+        title={
+          isPopoverOpen ? "" : getLockStatusTooltip(isReadOnly, lockInfo, now)
+        }
+      >
+        <span>
+          <LockStatusButton
+            variant="ghost"
+            ref={setAnchorEl}
+            onClick={handleClick}
+          >
+            <LockIcon isReadOnly={isReadOnly} />
+            {isReadOnly ? "Read-only" : "Editable"}
+          </LockStatusButton>
+        </span>
+      </Tooltip>
+
+      {isLockedByOther ? (
+        <LockInfoPopover
+          anchorEl={anchorEl}
+          open={isPopoverOpen}
+          onClose={closePopover}
+          placement="bottom-start"
+          lockInfo={lockInfo}
+        />
+      ) : (
+        <Popover
+          anchorEl={anchorEl}
+          open={isPopoverOpen}
+          onClose={closePopover}
+          placement="bottom-start"
+          trapFocus
+        >
+          <Popover.Header>
+            <Popover.Title>Set project to read-only?</Popover.Title>
+          </Popover.Header>
+          <Popover.Content>
+            <PageText $marginBottom="0">
+              Others will then be able to edit the project.
+            </PageText>
+          </Popover.Content>
+          <LockPopoverActions>
+            <GeneralButton
+              label="Set to read-only"
+              isPending={releaseMutation.isPending}
+              disabled={releaseMutation.isPending}
+              onClick={() => {
+                releaseMutation.mutate(
+                  {},
+                  {
+                    onSuccess: () => {
+                      setOpenPopover(null);
+                    },
+                  },
+                );
+              }}
+            />
+            <GeneralButton
+              label="Cancel"
+              variant="outlined"
+              onClick={closePopover}
+            />
+          </LockPopoverActions>
+        </Popover>
+      )}
+    </>
   );
 }

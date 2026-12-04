@@ -6,11 +6,14 @@ import {
   projectGetLockStatusOptions,
   projectGetLockStatusQueryKey,
   projectPostLockRefreshMutation,
-  projectPostLockReleaseMutation,
 } from "#client/@tanstack/react-query.gen";
 import { GeneralButton } from "#components/form/button";
 import { projectLockExpireNotificationThreshold } from "#config";
-import { useProject } from "#services/project";
+import {
+  useAcquireProjectLock,
+  useProject,
+  useReleaseProjectLock,
+} from "#services/project";
 import { GenericDialog, PageText } from "#styles/common";
 
 export function LockExpireNotification() {
@@ -25,6 +28,7 @@ export function LockExpireNotification() {
   const lockInfo = project.lockStatus?.lock_info;
   const isLockAcquired = project.lockStatus?.is_lock_acquired;
   const isExpired = !isLockAcquired;
+  const isLockedByOther = isExpired && !!lockInfo;
 
   const queryClient = useQueryClient();
 
@@ -42,19 +46,9 @@ export function LockExpireNotification() {
     },
   });
 
-  const lockReleaseMutation = useMutation({
-    ...projectPostLockReleaseMutation(),
-    onSuccess: () => {
-      setTimeUntilExpire(Number.POSITIVE_INFINITY);
-      void queryClient.invalidateQueries({
-        queryKey: projectGetLockStatusQueryKey(),
-      });
-      setIsDialogOpen(false);
-    },
-    meta: {
-      errorPrefix: "Error releasing the lock",
-    },
-  });
+  const lockAcquireMutation = useAcquireProjectLock();
+
+  const lockReleaseMutation = useReleaseProjectLock();
 
   useEffect(() => {
     let ignore = false;
@@ -158,8 +152,27 @@ export function LockExpireNotification() {
     lockRefreshMutation.mutate({});
   };
 
+  const onLockAcquire = () => {
+    lockAcquireMutation.mutate(
+      {},
+      {
+        onSettled: () => {
+          setIsDialogOpen(false);
+        },
+      },
+    );
+  };
+
   const onLockRelease = () => {
-    lockReleaseMutation.mutate({});
+    lockReleaseMutation.mutate(
+      {},
+      {
+        onSuccess: () => {
+          setTimeUntilExpire(Number.POSITIVE_INFINITY);
+          setIsDialogOpen(false);
+        },
+      },
+    );
   };
 
   return (
@@ -170,10 +183,22 @@ export function LockExpireNotification() {
 
       <Dialog.Content>
         {isExpired ? (
-          <PageText $marginBottom="0">
-            Your lock has expired. The project is now read-only. It can be
-            opened for editing from the project overview page.
-          </PageText>
+          isLockedByOther ? (
+            <PageText $marginBottom="0">
+              Your lock has expired. The project is now read-only because{" "}
+              <b>{lockInfo.user}</b> has it open for editing elsewhere.
+            </PageText>
+          ) : (
+            <>
+              <PageText>
+                Your lock has expired. The project is now read-only.
+              </PageText>
+
+              <PageText $marginBottom="0">
+                Do you want to enable editing again?
+              </PageText>
+            </>
+          )
         ) : (
           <>
             <PageText>
@@ -190,18 +215,31 @@ export function LockExpireNotification() {
 
       <Dialog.Actions>
         {isExpired ? (
-          <GeneralButton
-            label="Close"
-            onClick={() => {
-              setIsDialogOpen(false);
-            }}
-          />
+          <>
+            {!isLockedByOther && (
+              <GeneralButton
+                label="Enable editing"
+                isPending={lockAcquireMutation.isPending}
+                disabled={lockAcquireMutation.isPending}
+                onClick={onLockAcquire}
+              />
+            )}
+            <GeneralButton
+              label="Close"
+              variant={isLockedByOther ? undefined : "outlined"}
+              onClick={() => {
+                setIsDialogOpen(false);
+              }}
+            />
+          </>
         ) : (
           <>
             <GeneralButton label="Continue editing" onClick={onLockRefresh} />
             <GeneralButton
               label="Set to read-only"
               variant="outlined"
+              isPending={lockReleaseMutation.isPending}
+              disabled={lockReleaseMutation.isPending}
               onClick={onLockRelease}
             />
           </>
