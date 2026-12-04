@@ -6,19 +6,13 @@ import {
   TopBar,
   Typography,
 } from "@equinor/eds-core-react";
-import {
-  assignment,
-  check,
-  checkbox,
-  comment,
-  external_link,
-  warning_filled,
-} from "@equinor/eds-icons";
+import { assignment, check, comment, external_link } from "@equinor/eds-icons";
 import { tokens } from "@equinor/eds-tokens";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import fmuLogo from "#assets/fmu-logo.svg";
+import { TaskSections } from "#components/home/TaskList";
 import { LockStatusControl } from "#components/LockStatus";
 import { useProject } from "#services/project";
 import { useTaskList } from "#services/tasks";
@@ -40,11 +34,7 @@ import {
   TaskIndicatorContainer,
   TopBarContainer,
 } from "./Header.style";
-import {
-  TaskCompletedLabel,
-  TaskRow,
-  TasksProgressLabel,
-} from "./home/TaskList.style";
+import { TasksProgressLabel } from "./home/TaskList.style";
 
 function ProjectInfoItem({
   label,
@@ -170,7 +160,8 @@ function TaskIndicator() {
     return null;
   }
 
-  const pendingCount = tasks.filter((t) => !t.done).length;
+  const requiredTasks = tasks.filter((task) => task.required);
+  const pendingCount = requiredTasks.filter((task) => !task.done).length;
   const allDone = pendingCount === 0;
 
   const handleToggle = () => {
@@ -215,28 +206,10 @@ function TaskIndicator() {
             $allDone={allDone}
             $marginBottom={tokens.spacings.comfortable.small}
           >
-            {tasks.length - pendingCount} / {tasks.length} completed
+            {requiredTasks.length - pendingCount} / {requiredTasks.length}{" "}
+            complete
           </TasksProgressLabel>
-          {tasks.map((task) => (
-            <TaskRow key={task.id}>
-              <Icon
-                data={task.done ? checkbox : warning_filled}
-                size={16}
-                color={
-                  task.done
-                    ? tokens.colors.interactive.success__resting.hex
-                    : tokens.colors.interactive.warning__resting.hex
-                }
-              />
-              {task.done ? (
-                <TaskCompletedLabel>{task.label}</TaskCompletedLabel>
-              ) : (
-                <Typography link as={Link} to={task.to} onClick={handleClose}>
-                  {task.label}
-                </Typography>
-              )}
-            </TaskRow>
-          ))}
+          <TaskSections tasks={tasks} onNavigate={handleClose} />
         </Popover.Content>
       </Popover>
     </TaskIndicatorContainer>
