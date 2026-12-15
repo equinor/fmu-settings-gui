@@ -748,7 +748,7 @@ export const LockInfoSchema = {
             type: 'string',
             pattern: '(\\d+(\\.\\d+){0,2}|\\d+\\.\\d+\\.[a-z0-9]+\\+[a-z0-9.]+)',
             title: 'Version',
-            default: '1.7.1.dev3+g4d0102041.d20261021'
+            default: '1.7.4.dev4+g224e14713'
         }
     },
     type: 'object',

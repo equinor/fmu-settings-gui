@@ -161,6 +161,12 @@ function Content() {
         edit field here, as described in the last step.
       </PageText>
 
+      <PageText>
+        <strong>Note:</strong> API keys may become invalid. If this happens,
+        regenerate your subscription key in the Equinor API portal and update it
+        here.
+      </PageText>
+
       <KeysFormContainer>
         <KeysTextFieldForm
           apiKey="smda_subscription"

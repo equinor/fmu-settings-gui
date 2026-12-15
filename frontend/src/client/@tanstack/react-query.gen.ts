@@ -1158,7 +1158,7 @@ export const smdaGetHealthQueryKey = (options?: Options<SmdaGetHealthData>) => c
  * this API are:
  *
  * 1. A valid session
- * 2. An SMDA subscription key in the user's .fmu API key configuration
+ * 2. A valid SMDA subscription key in the user's .fmu API key configuration
  * 3. A valid SMDA access token scoped to SMDA's user_impersonation scope
  *
  * A successful response from this route indicates that all other routes on the
