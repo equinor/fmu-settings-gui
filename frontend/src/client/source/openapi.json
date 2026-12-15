@@ -6961,7 +6961,7 @@
           "smda"
         ],
         "summary": "Checks whether or not the current session is capable of querying SMDA",
-        "description": "A route to check whether the client is capable of querying SMDA APIs\nwith their current session. The requirements for querying the SMDA API via\nthis API are:\n\n1. A valid session\n2. An SMDA subscription key in the user's .fmu API key configuration\n3. A valid SMDA access token scoped to SMDA's user_impersonation scope\n\nA successful response from this route indicates that all other routes on the\nSMDA router can be used.",
+        "description": "A route to check whether the client is capable of querying SMDA APIs\nwith their current session. The requirements for querying the SMDA API via\nthis API are:\n\n1. A valid session\n2. A valid SMDA subscription key in the user's .fmu API key configuration\n3. A valid SMDA access token scoped to SMDA's user_impersonation scope\n\nA successful response from this route indicates that all other routes on the\nSMDA router can be used.",
         "operationId": "smda-get_health",
         "parameters": [
           {
@@ -7006,6 +7006,9 @@
                     },
                     {
                       "detail": "No FMU project directory open"
+                    },
+                    {
+                      "detail": "The SMDA API subscription key is invalid."
                     }
                   ]
                 }
@@ -8552,7 +8555,7 @@
             "type": "string",
             "pattern": "(\\d+(\\.\\d+){0,2}|\\d+\\.\\d+\\.[a-z0-9]+\\+[a-z0-9.]+)",
             "title": "Version",
-            "default": "1.7.1.dev3+g4d0102041.d20261021"
+            "default": "1.7.4.dev4+g224e14713"
           }
         },
         "type": "object",
