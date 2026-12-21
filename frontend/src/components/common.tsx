@@ -211,15 +211,22 @@ export function ConfirmCloseDialog({
 }
 
 function SmdaSubscriptionKeyPresence({
-  hasSubscriptionKey,
+  status,
 }: {
-  hasSubscriptionKey: boolean;
+  status: "present" | "missing" | "invalid";
 }) {
   return (
     <PageText>
-      {hasSubscriptionKey ? (
+      {status === "present" ? (
         <>
           ✅ SMDA <strong>subscription key</strong> is present
+        </>
+      ) : status === "invalid" ? (
+        <>
+          ⛔ The SMDA <strong>subscription key</strong> is invalid, please{" "}
+          <Link to="/user/keys" hash="smda_subscription">
+            update this key
+          </Link>
         </>
       ) : (
         <>
@@ -292,6 +299,13 @@ export function SmdaHealthCheckInfo({
     typeof userData.user_api_keys.smda_subscription === "string" &&
     userData.user_api_keys.smda_subscription !== "";
 
+  const subscriptionKeyStatus =
+    healthCheck.text === "The SMDA API subscription key is invalid."
+      ? "invalid"
+      : hasSubscriptionKey
+        ? "present"
+        : "missing";
+
   if (healthCheck.status) {
     return null;
   }
@@ -302,10 +316,10 @@ export function SmdaHealthCheckInfo({
 
       <PageCode>{healthCheck.text}</PageCode>
 
-      <SmdaSubscriptionKeyPresence hasSubscriptionKey={hasSubscriptionKey} />
+      <SmdaSubscriptionKeyPresence status={subscriptionKeyStatus} />
 
       <AccessTokenPresence
-        hasSubscriptionKey={hasSubscriptionKey}
+        hasSubscriptionKey={subscriptionKeyStatus === "present"}
         setRequestAcquireSsoAccessToken={setRequestAcquireSsoAccessToken}
       />
     </WarningBox>
